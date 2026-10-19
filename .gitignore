@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+models/
+*.mp3
+*.opus
+*.wav
+*.flac
+*.f32
+.DS_Store

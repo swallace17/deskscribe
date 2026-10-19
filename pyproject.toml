@@ -1,0 +1,18 @@
+[project]
+name = "vibevoice-k8s"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1", "python-multipart>=0.0.20,<1"]
+
+[project.optional-dependencies]
+gpu = ["vibevoice", "torch==2.8.0", "transformers==4.51.3", "huggingface-hub>=0.28,<1", "sherpa-onnx==1.12.40", "sherpa-onnx-core==1.12.40", "onnxruntime>=1.20,<2", "scikit-learn>=1.5,<2", "numpy>=2,<3"]
+test = ["httpx>=0.28,<1", "numpy>=2,<3", "scikit-learn>=1.5,<2"]
+
+[tool.uv.sources]
+vibevoice = { git = "https://github.com/microsoft/VibeVoice.git", rev = "16fb2cb1217c9934a886e1948ffb06120caa2df5" }
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
