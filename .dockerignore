@@ -4,6 +4,9 @@
 !uv.lock
 !server.py
 !worker.py
+!backends.py
+!backend_vibevoice.py
+!backend_nemotron.py
 !format_transcript.py
 !audio_chunks.py
 !speaker_matching.py

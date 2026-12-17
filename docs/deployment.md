@@ -1,7 +1,7 @@
 # Deploying the service
 
 The reusable manifests contain a Deployment and internal Service. A separate
-storage example provides a 30 GiB cache PVC. Credentials and cluster-specific
+storage example provides an 80 GiB cache PVC. Credentials and cluster-specific
 configuration are supplied by your deployment overlay.
 
 ## 1. Prepare a GPU worker
@@ -43,14 +43,27 @@ project-specific infrastructure.
 From the repository root:
 
 ```sh
-export IMAGE=YOUR_REGISTRY/vibevoice-k8s:0.1.0
+export IMAGE=YOUR_REGISTRY/deskscribe:0.2.0
 docker buildx build --platform linux/amd64 -t "$IMAGE" --push .
 ```
 
-This builds from a public Python base and downloads CUDA/PyTorch dependencies.
-It does not require access to the original deployment's registry. Image builds
-need substantial disk space; allow at least 30 GiB of free build storage. The
-main VibeVoice weights are not included in the image.
+This builds from NVIDIA's public CUDA 13 development image and installs both
+backends: VibeVoice's PyTorch environment and Nemotron's vLLM environment. It
+does not require access to the original deployment's registry. Image builds need
+substantial disk space; allow at least 80 GiB of free build storage. Model
+weights are not included in the image.
+
+To build one backend only, pass `BACKENDS`. A VibeVoice-only image does not need
+`nvcc`, so it can also use a smaller base:
+
+```sh
+docker buildx build --platform linux/amd64 -t "$IMAGE" --push \
+  --build-arg BACKENDS=vibevoice --build-arg BASE_IMAGE=ubuntu:24.04 .
+docker buildx build --platform linux/amd64 -t "$IMAGE" --push \
+  --build-arg BACKENDS=nemotron .
+```
+
+Nemotron requires a Blackwell GPU and a host NVIDIA driver that supports CUDA 13.
 
 Edit `examples/standalone/kustomization.yaml` so `newName` and `newTag` match your
 image. For a private image, add an `imagePullSecrets` reference in your overlay.
@@ -63,7 +76,7 @@ that a GHCR package is anonymously readable until that has been checked.
 ```sh
 kubectl create namespace transcription
 openssl rand -hex 32 | tr -d '\n' | \
-  kubectl -n transcription create secret generic vibevoice-api \
+  kubectl -n transcription create secret generic deskscribe-api \
     --from-file=api_key=/dev/stdin
 ```
 
@@ -75,17 +88,19 @@ No Hugging Face read token is required for the public models used here.
 
 ```sh
 kubectl apply -k examples/standalone
-kubectl -n transcription get pods -l app=vibevoice -w
+kubectl -n transcription get pods -l app=deskscribe -w
 ```
 
-An init container downloads the pinned VibeVoice model and the Qwen tokenizer
-into the PVC. This is a large first download. It downloads **only the tokenizer**
-from Qwen, not another set of language-model weights. Subsequent starts reuse
-the cache. The volume must be writable by UID/GID 1000.
+An init container downloads the pinned weights of each installed backend into
+the PVC: about 17 GB for VibeVoice with the Qwen tokenizer, and about 21.5 GB for
+Nemotron's NVFP4 checkpoint. It downloads **only the tokenizer** from Qwen, not
+another set of language-model weights. Subsequent starts reuse the cache. The
+volume must be writable by UID/GID 1000. The same volume, mounted at `/cache`,
+keeps Nemotron's compiled FlashInfer and vLLM kernels.
 
 ```sh
-kubectl -n transcription logs deployment/vibevoice -c download-models -f
-kubectl -n transcription rollout status deployment/vibevoice --timeout=60m
+kubectl -n transcription logs deployment/deskscribe -c download-models -f
+kubectl -n transcription rollout status deployment/deskscribe --timeout=60m
 ```
 
 The cache PVC uses your default StorageClass and ReadWriteOnce access. Select
@@ -97,7 +112,7 @@ your private overlay and pin the deployment to that node. On a hostPath, prepare
 permissions on the host; `fsGroup` alone does not reliably fix them.
 
 An already-seeded, offline deployment can omit the init container and use its
-existing cache. Check the Qwen tokenizer cache as well as the main model. Keep
+existing cache. Check the Qwen tokenizer cache as well as the main models. Keep
 model downloads and live inference separate from any offline claims.
 
 ## 5. Send a test request
@@ -105,13 +120,13 @@ model downloads and live inference separate from any offline claims.
 In one terminal:
 
 ```sh
-kubectl -n transcription port-forward service/vibevoice 18765:80
+kubectl -n transcription port-forward service/deskscribe 18765:80
 ```
 
 In another:
 
 ```sh
-export API_KEY="$(kubectl -n transcription get secret vibevoice-api \
+export API_KEY="$(kubectl -n transcription get secret deskscribe-api \
   -o jsonpath='{.data.api_key}' | base64 --decode)"
 curl --fail http://127.0.0.1:18765/health
 curl --fail http://127.0.0.1:18765/v1/audio/transcriptions \
@@ -120,6 +135,26 @@ curl --fail http://127.0.0.1:18765/v1/audio/transcriptions \
   -F response_format=verbose_json \
   -F file=@/path/to/conversation.mp3
 ```
+
+Repeat with `-F model=nemotron-3.5-transcribe` to try Nemotron. Its first request
+compiles kernels and can take a long time before transcription starts; follow
+`kubectl -n transcription logs deployment/deskscribe -f`. vLLM should report
+`quantization=modelopt_mixed` at startup.
+
+## Nemotron settings
+
+These optional environment variables tune the Nemotron backend:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEMOTRON_GPU_MEMORY_UTILIZATION` | `0.85` | Fraction of total VRAM vLLM may claim; lower it if a desktop session holds VRAM |
+| `NEMOTRON_STARTUP_TIMEOUT_SECONDS` | `1800` | Time allowed for vLLM to load and compile |
+| `NEMOTRON_REQUEST_TIMEOUT_SECONDS` | `10800` | Time allowed for one chunk |
+| `NEMOTRON_VLLM_ARGS` | empty | Extra `vllm serve` arguments, appended last |
+| `MAX_JOBS` | `4` | Parallel compilers for FlashInfer's first-run kernel builds; each needs several GiB of memory |
+| `NEMOTRON_CHUNK_TARGET_SECONDS` / `NEMOTRON_CHUNK_MAX_SECONDS` | `1800` / `2100` | Long-audio chunk sizes |
+
+vLLM refuses to start if less than the requested fraction of VRAM is free.
 
 The base exposes only a ClusterIP Service. If you add an ingress, provide TLS,
 appropriate upload limits, and a response timeout long enough for transcription.
@@ -130,8 +165,8 @@ add the operational controls needed for an internet-facing service.
 ## Pause, resume, and GitOps
 
 ```sh
-kubectl -n transcription scale deployment/vibevoice --replicas=0
-kubectl -n transcription scale deployment/vibevoice --replicas=1
+kubectl -n transcription scale deployment/deskscribe --replicas=0
+kubectl -n transcription scale deployment/deskscribe --replicas=1
 ```
 
 Scale-down terminates the worker and releases its GPU reservation. An active
@@ -147,13 +182,29 @@ base by an immutable Git commit, and pin your built image by digest. For example
 
 ```yaml
 resources:
-  - https://github.com/swallace17/vibevoice-k8s//deploy/kubernetes/base?ref=YOUR_COMMIT_SHA
+  - https://github.com/swallace17/deskscribe//deploy/kubernetes/base?ref=YOUR_COMMIT_SHA
 images:
-  - name: vibevoice-k8s
-    newName: YOUR_REGISTRY/vibevoice-k8s
+  - name: deskscribe
+    newName: YOUR_REGISTRY/deskscribe
     digest: sha256:YOUR_IMAGE_DIGEST
 ```
 
 Your overlay owns storage, node selection, secret references, ingress, and any
 ArgoCD Application. Updating the source repo does not silently update your live
 cluster: change the pinned Git revision and image digest intentionally.
+
+## Upgrading from vibevoice-k8s
+
+The project was renamed from vibevoice-k8s. Its Deployment, Service, Secret,
+PVC, labels, and image are now named `deskscribe`, and the cache volume is
+mounted at `/cache` with the Hugging Face cache in `/cache/huggingface`.
+Kubernetes treats renamed resources as new ones. Before applying the new base:
+
+- Create the `deskscribe-api` Secret, reusing your existing key so Riffado keeps
+  working, then update Riffado's base URL to the new Service name.
+- Either let the new PVC download the weights again, or copy the old cache's
+  contents into `huggingface/` on the new volume.
+- Delete the old `vibevoice` Deployment and Service so two pods do not compete
+  for the GPU. Remove the old PVC once the new deployment works.
+
+The `vibevoice-asr` model ID is unchanged.

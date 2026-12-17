@@ -5,6 +5,6 @@ resources:
   - ../../deploy/kubernetes/base
   - ../../deploy/kubernetes/storage
 images:
-  - name: vibevoice-k8s
-    newName: registry.example.com/your-user/vibevoice-k8s
-    newTag: 0.1.0
+  - name: deskscribe
+    newName: registry.example.com/your-user/deskscribe
+    newTag: 0.2.0

@@ -6,7 +6,9 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from format_transcript import format_transcript, parse_vibevoice
-from server import app, MODEL
+from server import app
+
+MODEL = "vibevoice-asr"
 
 
 class SpeakerTranscriptTests(unittest.TestCase):
@@ -42,13 +44,33 @@ class SpeakerTranscriptTests(unittest.TestCase):
                  TestClient(app) as client:
                 self.assertEqual(client.get("/v1/models").status_code, 401)
                 headers = {"Authorization": "Bearer test-key"}
-                self.assertEqual(client.get("/v1/models", headers=headers).json()["data"][0]["id"], MODEL)
+                self.assertEqual([m["id"] for m in client.get("/v1/models", headers=headers).json()["data"]],
+                                 [MODEL, "nemotron-3.5-transcribe"])
                 response = client.post("/v1/audio/transcriptions", headers=headers,
                     data={"model": MODEL, "response_format": "verbose_json"},
                     files={"file": ("meeting.mp3", b"mock-audio", "audio/mpeg")})
                 self.assertEqual(response.status_code, 200)
                 # This is the field Riffado persists; segment metadata alone is insufficient.
                 self.assertEqual(response.json()["text"], result["text"])
+
+    def test_models_route_to_backends_and_disabled_models_are_refused(self):
+        result = {"text": "Hi.", "language": "en", "segments": []}
+        headers = {"Authorization": "Bearer test-key"}
+        upload = {"file": ("meeting.mp3", b"mock-audio", "audio/mpeg")}
+        with patch.dict(os.environ, {"TRANSCRIPTION_API_KEY": "test-key",
+                                      "DESKSCRIBE_BACKENDS": "nemotron"}), \
+             patch("server.run_worker", return_value=result) as worker, \
+             TestClient(app) as client:
+            models = client.get("/v1/models", headers=headers).json()["data"]
+            self.assertEqual([m["id"] for m in models], ["nemotron-3.5-transcribe"])
+            response = client.post("/v1/audio/transcriptions", headers=headers, files=upload,
+                                   data={"model": "nemotron-3.5-transcribe", "response_format": "text"})
+            self.assertEqual(response.text, "Hi.")
+            self.assertEqual(worker.call_args.args[0].name, "nemotron")
+            response = client.post("/v1/audio/transcriptions", headers=headers, files=upload,
+                                   data={"model": MODEL})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("nemotron-3.5-transcribe", response.json()["detail"])
 
     def test_vibevoice_json_with_quoted_brackets_preserves_speakers(self):
         segments = parse_vibevoice('[{"Start time":0,"End time":1,"Speaker ID":0,"Content":"Use [brackets]."},'

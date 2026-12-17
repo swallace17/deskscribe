@@ -1,13 +1,17 @@
 name: Build container
 on:
   workflow_dispatch:
+    inputs:
+      backends:
+        description: Comma-separated backends to install
+        default: vibevoice,nemotron
 permissions:
   contents: read
   packages: write
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Make room for CUDA dependencies on the hosted runner
@@ -23,6 +27,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
+          build-args: BACKENDS=${{ inputs.backends }}
           tags: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

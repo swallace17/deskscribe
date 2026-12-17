@@ -50,10 +50,11 @@ def vad_speech_ranges(
     speech_pad_s: float = 0.1,
 ) -> list[tuple[int, int]]:
     """ONNX silero VAD → list of (start_sample, end_sample) at `sr`."""
-    import librosa
     import numpy as np
 
     if sr != 16000:
+        import librosa  # Not installed in Nemotron-only images, which always pass 16 kHz.
+
         audio_16k = librosa.resample(
             audio.astype(np.float32), orig_sr=sr, target_sr=16000
         )

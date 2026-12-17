@@ -10,10 +10,10 @@ Create a custom OpenAI-compatible audio transcription provider in Riffado:
 
 | Field | Example |
 | --- | --- |
-| Name | `VibeVoice` |
-| Base URL | `http://vibevoice.transcription.svc.cluster.local/v1` |
-| API key | Your deployment's `vibevoice-api` Secret, field `api_key` |
-| Transcription model | `vibevoice-asr` |
+| Name | `deskscribe` |
+| Base URL | `http://deskscribe.transcription.svc.cluster.local/v1` |
+| API key | Your deployment's `deskscribe-api` Secret, field `api_key` |
+| Transcription model | `vibevoice-asr` or `nemotron-3.5-transcribe` |
 
 The example URL works when Riffado is in the same cluster. A Riffado deployment
 outside Kubernetes needs a reachable, protected endpoint instead of that
@@ -21,7 +21,7 @@ ClusterIP DNS name. Set this provider as the default transcription provider.
 
 To retain Plaud's output too, use Riffado's **keep both** transcript mode and
 prefer the Riffado transcript. Enhancement/summarization can use a separate LLM
-provider; VibeVoice supplies transcription and speaker labels, not summaries.
+provider; deskscribe supplies transcription and speaker labels, not summaries.
 
 ## Why the exact model name matters
 
@@ -38,9 +38,12 @@ I have the notes ready.
 ```
 
 That Riffado version also treats model names containing `diarize` as an
-OpenAI-specific diarization path, with its own chunking behavior. Use
-`vibevoice-asr` so this service owns long-file chunking and speaker matching.
-Recheck this behavior when upgrading Riffado.
+OpenAI-specific diarization path, with its own chunking behavior. Neither
+deskscribe model ID contains `diarize`, so this service owns long-file chunking
+and speaker matching. Recheck this behavior when upgrading Riffado.
+
+To compare models, change the provider's model ID and re-transcribe the same
+recordings. Only one model runs at a time, and switching needs no redeploy.
 
 ## Long recordings and interruptions
 
@@ -67,12 +70,12 @@ path and saved the returned speaker-aware transcript successfully.
 The API implements the subset needed for this integration:
 
 - `GET /health`: unauthenticated liveness and a busy flag.
-- `GET /v1/models`: authenticated model list.
+- `GET /v1/models`: authenticated list of the image's installed models.
 - `POST /v1/audio/transcriptions`: authenticated multipart upload; required `file`
   and `model`, optional `response_format` (`json`, `verbose_json`, or `text`).
 
 The optional `language` field is echoed into response metadata; it does not
 force a recognition language. Absent a hint, the current adapter reports `en`;
 that value is not a reliable automatic language-detection result. Recognition
-itself uses VibeVoice's upstream multilingual behavior. This is not a complete
+itself uses each model's own multilingual behavior. This is not a complete
 implementation of every OpenAI audio endpoint or option.

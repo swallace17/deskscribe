@@ -292,6 +292,63 @@ wheels = [
 ]
 
 [[package]]
+name = "deskscribe"
+version = "0.2.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "fastapi" },
+    { name = "python-multipart" },
+    { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+audio = [
+    { name = "huggingface-hub" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "scikit-learn" },
+    { name = "sherpa-onnx" },
+    { name = "sherpa-onnx-core" },
+]
+test = [
+    { name = "httpx" },
+    { name = "numpy" },
+    { name = "scikit-learn" },
+]
+vibevoice = [
+    { name = "huggingface-hub" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "scikit-learn" },
+    { name = "sherpa-onnx" },
+    { name = "sherpa-onnx-core" },
+    { name = "torch" },
+    { name = "transformers" },
+    { name = "vibevoice" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "deskscribe", extras = ["audio"], marker = "extra == 'vibevoice'" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", marker = "extra == 'test'", specifier = ">=0.28,<1" },
+    { name = "huggingface-hub", marker = "extra == 'audio'", specifier = ">=0.28,<1" },
+    { name = "numpy", marker = "extra == 'audio'", specifier = ">=2,<3" },
+    { name = "numpy", marker = "extra == 'test'", specifier = ">=2,<3" },
+    { name = "onnxruntime", marker = "extra == 'audio'", specifier = ">=1.20,<2" },
+    { name = "python-multipart", specifier = ">=0.0.20,<1" },
+    { name = "scikit-learn", marker = "extra == 'audio'", specifier = ">=1.5,<2" },
+    { name = "scikit-learn", marker = "extra == 'test'", specifier = ">=1.5,<2" },
+    { name = "sherpa-onnx", marker = "extra == 'audio'", specifier = "==1.12.40" },
+    { name = "sherpa-onnx-core", marker = "extra == 'audio'", specifier = "==1.12.40" },
+    { name = "torch", marker = "extra == 'vibevoice'", specifier = "==2.8.0", index = "https://download.pytorch.org/whl/cu128" },
+    { name = "transformers", marker = "extra == 'vibevoice'", specifier = "==4.51.3" },
+    { name = "uvicorn", specifier = ">=0.34,<1" },
+    { name = "vibevoice", marker = "extra == 'vibevoice'", git = "https://github.com/microsoft/VibeVoice.git?rev=16fb2cb1217c9934a886e1948ffb06120caa2df5" },
+]
+provides-extras = ["audio", "vibevoice", "test"]
+
+[[package]]
 name = "diffusers"
 version = "0.39.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1732,54 +1789,6 @@ dependencies = [
     { name = "transformers" },
     { name = "uvicorn", extra = ["standard"] },
 ]
-
-[[package]]
-name = "vibevoice-k8s"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "fastapi" },
-    { name = "python-multipart" },
-    { name = "uvicorn" },
-]
-
-[package.optional-dependencies]
-gpu = [
-    { name = "huggingface-hub" },
-    { name = "numpy" },
-    { name = "onnxruntime" },
-    { name = "scikit-learn" },
-    { name = "sherpa-onnx" },
-    { name = "sherpa-onnx-core" },
-    { name = "torch" },
-    { name = "transformers" },
-    { name = "vibevoice" },
-]
-test = [
-    { name = "httpx" },
-    { name = "numpy" },
-    { name = "scikit-learn" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "httpx", marker = "extra == 'test'", specifier = ">=0.28,<1" },
-    { name = "huggingface-hub", marker = "extra == 'gpu'", specifier = ">=0.28,<1" },
-    { name = "numpy", marker = "extra == 'gpu'", specifier = ">=2,<3" },
-    { name = "numpy", marker = "extra == 'test'", specifier = ">=2,<3" },
-    { name = "onnxruntime", marker = "extra == 'gpu'", specifier = ">=1.20,<2" },
-    { name = "python-multipart", specifier = ">=0.0.20,<1" },
-    { name = "scikit-learn", marker = "extra == 'gpu'", specifier = ">=1.5,<2" },
-    { name = "scikit-learn", marker = "extra == 'test'", specifier = ">=1.5,<2" },
-    { name = "sherpa-onnx", marker = "extra == 'gpu'", specifier = "==1.12.40" },
-    { name = "sherpa-onnx-core", marker = "extra == 'gpu'", specifier = "==1.12.40" },
-    { name = "torch", marker = "extra == 'gpu'", specifier = "==2.8.0", index = "https://download.pytorch.org/whl/cu128" },
-    { name = "transformers", marker = "extra == 'gpu'", specifier = "==4.51.3" },
-    { name = "uvicorn", specifier = ">=0.34,<1" },
-    { name = "vibevoice", marker = "extra == 'gpu'", git = "https://github.com/microsoft/VibeVoice.git?rev=16fb2cb1217c9934a886e1948ffb06120caa2df5" },
-]
-provides-extras = ["gpu", "test"]
 
 [[package]]
 name = "watchfiles"

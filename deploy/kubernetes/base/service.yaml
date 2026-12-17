@@ -1,10 +1,10 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: vibevoice
+  name: deskscribe
 spec:
   selector:
-    app: vibevoice
+    app: deskscribe
   ports:
     - name: http
       port: 80

@@ -13,8 +13,9 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-MODEL = "vibevoice-asr"
-app = FastAPI(title="VibeVoice transcription API")
+from backends import backend_for_model, enabled_backends
+
+app = FastAPI(title="deskscribe transcription API")
 auth = HTTPBearer(auto_error=False)
 gpu_lock = asyncio.Lock()
 
@@ -34,21 +35,22 @@ def health():
 
 @app.get("/v1/models", dependencies=[Depends(authenticated)])
 def models():
-    return {"object": "list", "data": [{"id": MODEL, "object": "model", "owned_by": "local"}]}
+    return {"object": "list", "data": [
+        {"id": backend.model_id, "object": "model", "owned_by": "local"} for backend in enabled_backends()]}
 
 
-def run_worker(audio_path, output_path, language):
+def run_worker(backend, audio_path, output_path, language):
     try:
         subprocess.run(
-            [sys.executable, str(Path(__file__).with_name("worker.py")),
+            [sys.executable, str(Path(__file__).with_name("worker.py")), backend.name,
              str(audio_path), str(output_path), language or ""],
             timeout=6 * 3600, check=True, stdout=subprocess.DEVNULL,
         )
     except subprocess.TimeoutExpired as exc:
         raise HTTPException(504, "Transcription exceeded six hours of processing time") from exc
     except subprocess.CalledProcessError as exc:
-        logging.error("VibeVoice worker exited with code %s", exc.returncode)
-        raise HTTPException(502, "VibeVoice failed; inspect the service logs") from exc
+        logging.error("%s worker exited with code %s", backend.model_id, exc.returncode)
+        raise HTTPException(502, "Transcription failed; inspect the service logs") from exc
     return json.loads(output_path.read_text())
 
 
@@ -57,15 +59,17 @@ async def transcribe(
     file: UploadFile = File(...), model: str = Form(...),
     language: str | None = Form(None), response_format: str = Form("verbose_json"),
 ):
-    if model != MODEL:
-        raise HTTPException(400, f"Use model {MODEL}")
+    backend = backend_for_model(model)
+    if backend is None:
+        offered = ", ".join(b.model_id for b in enabled_backends())
+        raise HTTPException(400, f"Use one of these models: {offered}")
     if response_format not in {"json", "verbose_json", "text"}:
         raise HTTPException(400, "Use json, verbose_json, or text")
     # Reject concurrent jobs instead of allowing an unbounded desktop GPU queue.
     if gpu_lock.locked():
         raise HTTPException(429, "Transcription is busy; retry later")
     async with gpu_lock:
-        with tempfile.TemporaryDirectory(prefix="riffado-vibevoice-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="deskscribe-") as tmp:
             audio_path = Path(tmp) / "audio"
             output_path = Path(tmp) / "result.json"
             size = 0
@@ -78,7 +82,7 @@ async def transcribe(
             if not size:
                 raise HTTPException(400, "Audio upload is empty")
             # Shield the worker so disconnects cannot release the GPU lock early.
-            job = asyncio.create_task(asyncio.to_thread(run_worker, audio_path, output_path, language))
+            job = asyncio.create_task(asyncio.to_thread(run_worker, backend, audio_path, output_path, language))
             try:
                 result = await asyncio.shield(job)
             except asyncio.CancelledError:
