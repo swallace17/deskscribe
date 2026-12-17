@@ -4,8 +4,11 @@ import hashlib
 import urllib.request
 
 ASSETS = {
+    # Pinned to a Hugging Face revision: sherpa-onnx replaced the file behind its
+    # GitHub release URL on 2026-12-07 with a different, unexplained export.
     "campplus.onnx": (
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx",
+        "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/"
+        "3b5eb92b942ace929e479b6987108d291438547f/wespeaker_en_voxceleb_CAM%2B%2B.onnx",
         "c46fad10b5f81e1aa4a60c162714208577093655076c5450f8c469e522ec54ef"),
     "silero.onnx": (
         "https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx",
