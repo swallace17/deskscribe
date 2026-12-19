@@ -69,8 +69,11 @@ check. The build imports vLLM and the NeMo timestamp middleware to catch a broke
 Nemotron environment. Model weights remain in the deployment's persistent cache.
 
 GitHub Actions runs CPU tests on pushes and pull requests. A separate manually
-triggered workflow builds a Linux amd64 image and publishes a commit-tagged
-package to GHCR. Its `backends` input selects the installed backends; a hosted
+triggered workflow builds a Linux image and publishes a commit-tagged package
+(`sha-<commit>-amd64` or `-arm64`) to GHCR. Its `platform` input picks amd64 or
+arm64 and builds on a native runner. VibeVoice's torch build is amd64-only, so
+an arm64 image (for example a DGX Spark) must use `backends: nemotron`. Its
+`backends` input selects the installed backends; a hosted
 runner may run out of disk building both. It uses GitHub-hosted runners; public pull requests are not
 sent to a private GPU workstation. New GHCR packages may need their visibility
 changed before anonymous users can pull them. The documentation's manual build

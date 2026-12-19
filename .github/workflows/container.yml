@@ -5,12 +5,18 @@ on:
       backends:
         description: Comma-separated backends to install
         default: vibevoice,nemotron
+      platform:
+        description: Target platform (VibeVoice's torch build is amd64-only; use nemotron for arm64)
+        type: choice
+        options: [linux/amd64, linux/arm64]
+        default: linux/amd64
 permissions:
   contents: read
   packages: write
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Build natively; emulating CUDA dependency installs under QEMU takes hours.
+    runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,10 +31,10 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64
+          platforms: ${{ inputs.platform }}
           push: true
           build-args: BACKENDS=${{ inputs.backends }}
-          tags: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          tags: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}-${{ inputs.platform == 'linux/arm64' && 'arm64' || 'amd64' }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
